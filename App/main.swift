@@ -66,14 +66,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        // End the activity so no stale island is left behind; the next launch starts a fresh one.
-        let sem = DispatchSemaphore(value: 0)
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // End the activity so no stale island is left behind; the next launch starts a fresh one. This must not block
+        // the main thread (ending is main-actor work), so quit is deferred until it finishes, with a time cap.
         let host = model.island
         Task { @MainActor in
-            await host.end(); sem.signal()
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await host.end() }
+                group.addTask { try? await Task.sleep(for: .seconds(3)) }
+                await group.next()
+                group.cancelAll()
+            }
+            NSApp.reply(toApplicationShouldTerminate: true)
         }
-        _ = sem.wait(timeout: .now() + 1)
+        return .terminateLater
     }
 
     @objc func openSettings() { settingsWindow.show(model: model) }
