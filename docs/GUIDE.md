@@ -49,6 +49,7 @@ apply immediately and persist.
 
 | Setting | Default | What it does |
 |---|---|---|
+| **Open NotchBot at login** | Off | Registers NotchBot as a login item so the island is there when you log in. If macOS asks for approval, **Open System Settings** jumps to *General ▸ Login Items*. Also changeable there. |
 | **Island size** | Default | Five steps: *Smaller*, *Small*, *Default*, *Large*, *Larger* (type and icons at 94%, 100%, 112%, 125%, 140%). *Large* and *Larger* show two session cards per page instead of three. |
 | **Show a review badge on the logo** | On | A red count on the compact logo for results waiting for review. |
 | **Menu bar in fullscreen** | n/a | Shows whether macOS is set to never hide the menu bar, which keeps the island visible in fullscreen apps. **Open System Settings** jumps to the pane; NotchBot only reads this setting. |

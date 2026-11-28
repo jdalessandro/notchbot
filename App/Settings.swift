@@ -31,10 +31,21 @@ final class AppSettings {
     var prefs: Preferences { didSet { prefs.save(); onChange?(oldValue, prefs) } }
     var tab: SettingsTab = .general
     var confirmReset = false
+    /// Mirrors the system's login-item state; `setLaunchAtLogin` re-reads it, so a refused registration snaps back.
+    private(set) var launchAtLogin = LoginItem.isEnabled || LoginItem.needsApproval
+    private(set) var launchAtLoginError: String?
     var onChange: ((Preferences, Preferences) -> Void)?
 
     init(defaults: UserDefaults = .standard) { prefs = Preferences.load(defaults) }
     func reset() { prefs = Preferences() }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        launchAtLoginError = LoginItem.set(on)
+        refreshLaunchAtLogin()
+    }
+
+    /// The user may also change this in System Settings, so re-read it whenever the pane is shown.
+    func refreshLaunchAtLogin() { launchAtLogin = LoginItem.isEnabled || LoginItem.needsApproval }
 }
 
 // MARK: - Window
@@ -87,6 +98,27 @@ struct GeneralTab: View {
     @Bindable var settings: AppSettings
     var body: some View {
         Form {
+            Section {
+                Toggle(
+                    "Open NotchBot at login",
+                    isOn: Binding(get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
+                if LoginItem.needsApproval {
+                    HStack {
+                        Label("Approve NotchBot in Login Items to finish.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout).foregroundStyle(.orange)
+                        Button("Open System Settings") { LoginItem.openSystemSettings() }
+                    }
+                }
+                if let e = settings.launchAtLoginError {
+                    Label(e, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Startup")
+            } footer: {
+                hint("Starts the island when you log in to your Mac, so it is there before your first Claude Code session.")
+            }
+            .onAppear { settings.refreshLaunchAtLogin() }
+
             Section {
                 IslandSizePicker(size: $settings.prefs.islandSize)
             } header: {
