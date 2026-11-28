@@ -2,6 +2,13 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- Settings now opens as the active window. NotchBot is a menu-bar app once the island is up, which could not take focus, so
+  the window used to open inactive. It becomes a regular app while Settings is open.
+- The Homebrew cask no longer triggers a `depends_on macos:` deprecation warning.
+
 ## [0.3.0] - 2026-11-28
 
 ### Fixed
