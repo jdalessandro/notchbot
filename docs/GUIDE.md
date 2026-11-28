@@ -114,7 +114,7 @@ has no plan limits.
 Bars are blue, orange from 75% and red from 90% (with a "!" at red). The **Limits | Tokens** toggle switches to token totals for the last
 5 hours, today and 7 days (input + output + cache writes; cache reads are excluded because they barely use quota).
 
-> **Privacy.** This is the only network request NotchBot makes. The token is sent only to Anthropic and never logged.
+> **Privacy.** This is the one network request NotchBot makes. The token is sent only to Anthropic and never logged.
 > When the login has expired, NotchBot renews it and writes the new credentials back to the same keychain item, which can
 > occasionally make Claude Code ask you to sign in again. The endpoint isn't a documented API and may change. See
 > [SECURITY.md](../SECURITY.md).
