@@ -63,10 +63,27 @@ final class SettingsWindowController {
             w.isReleasedWhenClosed = false
             w.center()
             window = w
+            // The app is a menu-bar agent (.accessory) once the island is up, and an accessory app cannot reliably take
+            // focus, so the window opened inactive. Become a regular app while Settings is open, then tuck away again.
+            closeObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: w, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated {
+                    if !CommandLine.arguments.contains("--regular") { NSApp.setActivationPolicy(.accessory) }
+                }
+            }
         }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+        // When the request came from the Live Activity this app is not frontmost, and a cooperative activate() can be
+        // declined. Launch Services always brings the app forward.
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
     }
+
+    private var closeObserver: NSObjectProtocol?
 }
 
 // MARK: - Views
