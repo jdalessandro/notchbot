@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [0.3.0] - Unreleased
 
+### Fixed
+- Quitting NotchBot now ends the island. It used to stay on screen because the app exited before the Live Activity was ended.
+
 ### Added
 - **Open at login.** *Settings ▸ General ▸ Startup* has an **Open NotchBot at login** toggle (a standard macOS login item, so
   it also shows up in System Settings ▸ General ▸ Login Items).
