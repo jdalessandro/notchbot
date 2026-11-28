@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.3.1] - 2026-11-28
 
 ### Fixed
 - Settings now opens as the active window. NotchBot is a menu-bar app once the island is up, which could not take focus, so
