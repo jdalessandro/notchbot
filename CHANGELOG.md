@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-11-28
 
 ### Fixed
 - Quitting NotchBot now ends the island. It used to stay on screen because the app exited before the Live Activity was ended.
