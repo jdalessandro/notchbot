@@ -112,7 +112,7 @@ Open **Settings** from the island's gear icon or **⋯** menu, the menu-bar icon
 
 | Tab | What you can change |
 |---|---|
-| **General** | Island size (5 steps) · review badge on the logo · raise the island when something needs you · how long idle sessions stay |
+| **General** | Open at login · island size (5 steps) · review badge on the logo · raise the island when something needs you · how long idle sessions stay |
 | **Content** | Show or hide prompt, subagents, context meter and changed lines, usage and quota · usage as limits (%) or tokens · dollar cost |
 | **Notifications** | Which events alert you · sound · system banners · details in banners |
 | **Integration** | Install / reinstall / uninstall hooks · approve from the island · quota gauges |
