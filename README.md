@@ -45,7 +45,8 @@ Prefer to build it yourself? See [build from source](CONTRIBUTING.md#build-the-a
    island starts and the app lives in the menu bar.
 2. Click **Install hooks** (in the island footer, or *Settings ▸ Integration*).
 3. Restart any Claude sessions that were already running.
-4. To keep the island visible in fullscreen apps, set System Settings ▸ Control Center ▸ "Automatically hide and show the menu bar" to **Never**. NotchBot asks about this once on first launch and never changes the setting itself.
+4. To keep the island visible in fullscreen apps, set System Settings ▸ Control Center ▸ "Automatically hide and show the menu bar" to **Never**. NotchBot asks about this once on first launch and doesn't change the setting itself.
+5. Optional: turn on *Settings ▸ General ▸ Open NotchBot at login* so the island is there whenever you log in.
 
 Hooks are merged into `~/.claude/settings.json` next to any you already have, with a one-time backup at
 `settings.json.notchbot.bak`. Just want to look around first? Launch with synthetic agents:
@@ -81,7 +82,7 @@ It opens by itself when something needs you (and on a finished result, if you li
 </p>
 
 - **Approve from the island.** A permission request shows the exact command with **Allow / Deny**. Requests from a
-  subagent say so. Approvals are answered only on this card: any other waiting session shows a quiet **Review** that
+  subagent say so. Approvals are answered on this card: any other waiting session shows a quiet **Review** that
   brings its request up. A destructive command (`rm -rf`, force-push, `sudo`, ...) keeps green **Allow** / red **Deny** but asks you to tap Allow twice (**Allow**, then **Confirm**).
 - **Questions.** When Claude asks you something, the card lists its choices (numbered, with Claude's descriptions) and
   a tap answers Claude, no switching windows. **Other…** jumps to the session to type your own answer, **Skip**
@@ -122,8 +123,8 @@ Every option, its default and what it does is in the **[User guide](docs/GUIDE.m
 
 ## Privacy
 
-NotchBot runs entirely on your Mac and reads only local Claude Code data (hook events and session transcripts). The only
-network request it makes is the same one Claude Code's `/usage` makes, to show your plan limits on Pro and Max (using
+NotchBot runs on your Mac and reads local Claude Code data (hook events and session transcripts). Its one network
+request is the same one Claude Code's `/usage` makes, to show your plan limits on Pro and Max (using
 Claude Code's own login from your keychain; nothing is sent on API billing). See the
 [User guide](docs/GUIDE.md#plan-limits) and [SECURITY.md](SECURITY.md).
 
@@ -133,11 +134,6 @@ Claude Code's own login from your keychain; nothing is sent on API billing). See
 - **Bugs and ideas:** [open an issue](https://github.com/jdalessandro/notchbot/issues)
 - **Changes:** [CHANGELOG.md](CHANGELOG.md)
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) (build from source, architecture, releasing)
-
-## Roadmap
-
-Launch or resume agents from the island · send a quick follow-up prompt · spend-limit row for API plans · Sparkle
-auto-update · launch at login.
 
 ## License
 
