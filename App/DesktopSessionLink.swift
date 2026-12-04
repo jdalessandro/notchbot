@@ -1,4 +1,5 @@
 import Foundation
+import NotchbotCore
 
 /// Maps a Claude Code `session_id` (what hooks report) to the Claude Desktop Code-tab session that owns it, so the
 /// Open button can deep-link to that conversation. Desktop keeps one JSON file per session with both ids.
@@ -47,6 +48,31 @@ enum DesktopSessionLink {
             return f
         }
         return nil
+    }
+
+    private static var records: [URL: (mtime: Date, record: SessionLineage.Record?)] = [:]
+    private static var scannedAt = Date.distantPast
+    private static var lineageCache: [String: SessionLineage] = [:]
+
+    /// Which sessions spawned which. The records are rescanned at most every few seconds, and a file is only re-read
+    /// when it changes on disk.
+    static func lineage() -> [String: SessionLineage] {
+        guard Date().timeIntervalSince(scannedAt) >= 10 else { return lineageCache }
+        scannedAt = Date()
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return lineageCache }
+        var next: [URL: (mtime: Date, record: SessionLineage.Record?)] = [:]
+        for case let file as URL in walker where file.lastPathComponent.hasPrefix("local_") && file.pathExtension == "json" {
+            let m = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if let known = records[file], known.mtime == m {
+                next[file] = known
+            } else {
+                next[file] = (m, (try? Data(contentsOf: file)).flatMap(SessionLineage.Record.parse))
+            }
+        }
+        records = next
+        lineageCache = SessionLineage.resolve(next.values.compactMap(\.record))
+        return lineageCache
     }
 
     private static func read(_ file: URL) -> Date? {

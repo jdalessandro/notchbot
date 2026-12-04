@@ -2,6 +2,17 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- **Spawned sessions are bundled under the session that started them** (Claude desktop app), as compact lines beneath its
+  card, or under its title when it isn't running. A request from one says which session it came from.
+
+### Changed
+- **The island is taller when there is more to show**, up to about half the screen, instead of a fixed two or three
+  sessions per page. The subagent tree shows more lines too, and other sessions show under a question card when there is
+  room.
+
 ## [0.3.1] - 2026-11-28
 
 ### Fixed

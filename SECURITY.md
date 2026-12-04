@@ -16,6 +16,9 @@ NotchBot is a local, single-user tool. It has no network code and sends nothing 
   you click Allow or Deny (up to Claude Code's 10-minute hook timeout). Turn the setting off for observe-only mode.
 - **Settings changes**: the installer merges into `~/.claude/settings.json`, keeps a one-time `.notchbot.bak`,
   never replaces a status line you already have, and `--uninstall` removes only its own entries.
+- **Claude Desktop records**: the app reads the desktop app's local session records
+  (`~/Library/Application Support/Claude/claude-code-sessions`) for Open links, review state and which session spawned
+  which. It never writes to them.
 - **Diagnostics log**: off by default. When enabled it records raw hook events, which include prompt text and tool
   inputs, to `~/Library/Application Support/Notchbot/events.jsonl`. Treat it as sensitive.
 

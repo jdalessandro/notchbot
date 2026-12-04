@@ -23,8 +23,6 @@ public struct Preferences: Codable, Equatable, Sendable {
     public enum IslandSize: Int, Codable, CaseIterable, Sendable {
         case smaller, small, standard, large, larger
         public var scale: Double { [0.94, 1.0, 1.12, 1.25, 1.4][rawValue] }
-        /// Session cards per page; bigger type leaves room for fewer.
-        public var maxRows: Int { rawValue >= 2 ? 2 : 3 }
         public var title: String { ["Smaller", "Small", "Default", "Large", "Larger"][rawValue] }
     }
 
