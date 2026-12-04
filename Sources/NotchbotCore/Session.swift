@@ -159,6 +159,8 @@ public struct AgentSession: Sendable, Identifiable, Equatable {
     public var transcriptPath: String?
     public var model: String?
     public var gitBranch: String?
+    /// Set when this session spawned others or was spawned by one.
+    public var lineage: SessionLineage?
     public var entrypoint: String?  // "cli", "claude-desktop", ...
     public var termProgram: String?
     public var pid: Int32?
@@ -475,6 +477,10 @@ public struct SessionStore: Sendable {
         if let b = snap.gitBranch { s.gitBranch = b }
         if let e = snap.entrypoint { s.entrypoint = e }
         sessions[id] = s
+    }
+
+    public mutating func setLineage(_ lineage: [String: SessionLineage]) {
+        for id in sessions.keys { sessions[id]?.lineage = lineage[id] }
     }
 
     public mutating func setExactContextWindow(_ size: Int, for id: String) {

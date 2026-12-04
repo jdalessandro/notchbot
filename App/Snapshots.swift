@@ -25,13 +25,13 @@ enum IslandSnapshots {
         allow.prompt?.sessionScope = "swift test"
         let working = NotchActivityState.make(
             sessions: sessions.filter { $0.status == .working || $0.status == .compacting }, quota: quota)
+        // Spawned sessions under their parent, and under the title of one that isn't running.
+        let grouped = NotchActivityState.make(sessions: sessions.filter { $0.pending == nil }, quota: quota)
         let idle = NotchActivityState.make(sessions: [], quota: quota)
         let page2 = NotchActivityState.make(sessions: sessions.filter { $0.pending == nil }, quota: quota, page: 1)
         // The island size setting at its largest step: bigger type, two session cards per page.
         let larger = Preferences.IslandSize.larger
-        var large = NotchActivityState.make(
-            sessions: sessions.filter { $0.pending == nil }, quota: quota, maxRows: larger.maxRows)
-        large.scale = larger.scale
+        let large = NotchActivityState.make(sessions: sessions.filter { $0.pending == nil }, quota: quota, scale: larger.scale)
         var noLimits = NotchActivityState.make(sessions: sessions.filter { $0.pending == nil }, quota: nil)
         noLimits.page = 0
         var failed = noLimits
@@ -54,8 +54,21 @@ enum IslandSnapshots {
         var overflows: [String] = []
         for size in Preferences.IslandSize.allCases {
             for (kind, subset) in byKind {
-                var st = NotchActivityState.make(sessions: subset, quota: quota, maxRows: size.maxRows)
-                st.scale = size.scale
+                let st = NotchActivityState.make(sessions: subset, quota: quota, scale: size.scale)
+                // Every page must draw within the height it was laid out for.
+                for page in 0..<st.pages {
+                    let p = NotchActivityState.make(sessions: subset, quota: quota, scale: size.scale, page: page)
+                    let h = height(of: p)
+                    if h > IslandLayout.defaultMaxHeight, p.prompt?.canChoose != true || !p.rows.isEmpty {
+                        overflows.append(
+                            "\(kind) page \(page + 1) at \(size.title): \(Int(h.rounded(.up)))pt tall, limit \(Int(IslandLayout.defaultMaxHeight))pt"
+                        )
+                    }
+                    if ProcessInfo.processInfo.environment["NOTCHBOT_HEIGHTS"] != nil {
+                        print(
+                            "height \(kind) \(size.title) page \(page + 1): \(Int(h)) rows \(p.rows.map { $0.child ? "c" : "r" }.joined())")
+                    }
+                }
                 if kind != "question" {
                     write(expanded(st), dir.appendingPathComponent("expanded-\(kind)-\(size.title.lowercased()).png"))
                 }
@@ -84,8 +97,7 @@ enum IslandSnapshots {
                 label: "Curl up on the couch and binge a favorite TV show!",
                 detail: "Blankets, snacks, and zero obligations. You'd see how many episodes you can fit in one day."),
         ]
-        var largeQuestion = NotchActivityState.make(sessions: sessions, quota: quota, maxRows: larger.maxRows)
-        largeQuestion.scale = larger.scale
+        let largeQuestion = NotchActivityState.make(sessions: sessions, quota: quota, scale: larger.scale)
         // A session's subagent tree in place of the list: without a request card, and under one (an orange subagent).
         let working3 = sessions.filter { $0.pending == nil }
         let tree = NotchActivityState.make(sessions: working3, quota: quota, focus: "infra-tools")
@@ -97,7 +109,7 @@ enum IslandSnapshots {
             ("expanded-permission", permission),
             ("expanded-permission-confirm", confirm),
             ("expanded-permission-allow", allow),
-            ("expanded-working", working),
+            ("expanded-working", working), ("expanded-grouped", grouped),
             ("expanded-page-2", page2), ("expanded-idle", idle), ("expanded-larger", large),
         ] {
             write(expanded(st), dir.appendingPathComponent("\(name).png"))
@@ -107,7 +119,7 @@ enum IslandSnapshots {
         }
         print("wrote snapshots to \(dir.path)")
         if !overflows.isEmpty {
-            print("OVERFLOW: content is wider than the island:\n  " + overflows.joined(separator: "\n  "))
+            print("OVERFLOW: content is wider or taller than the island:\n  " + overflows.joined(separator: "\n  "))
             exit(1)
         }
     }
@@ -140,10 +152,20 @@ enum IslandSnapshots {
         return NSHostingController(rootView: v).sizeThatFits(in: CGSize(width: bodyWidth, height: 4000)).width
     }
 
-    private static func expanded(_ st: NotchActivityState, stale: Bool = false) -> some View {
+    /// The height the whole expanded island draws at.
+    private static func height(of st: NotchActivityState) -> CGFloat {
+        NSHostingController(rootView: panel(st)).sizeThatFits(in: CGSize(width: width, height: 4000)).height
+    }
+
+    private static func panel(_ st: NotchActivityState, stale: Bool = false) -> some View {
         IslandExpanded(state: st).environment(\.islandStale, stale).islandScale(st.scale)
             .padding(.horizontal, Island.inset + systemMargin).padding(.top, 22)
             .padding(.bottom, 20).frame(width: width)
+            .environment(\.colorScheme, .dark)
+    }
+
+    private static func expanded(_ st: NotchActivityState, stale: Bool = false) -> some View {
+        panel(st, stale: stale)
             .background(RoundedRectangle(cornerRadius: 44, style: .continuous).fill(.black))
             .padding(24).background(Color(white: 0.35))
             .environment(\.colorScheme, .dark)

@@ -75,18 +75,25 @@ import Testing
     @Test func theCardCarriesTheChoicesAndTakesTheIsland() throws {
         let s = try asking(Self.db)
         var other = s; other.id = "s2"
-        let st = NotchActivityState.make(sessions: [s, other], quota: nil)
+        // A screen too short for anything under the card.
+        func make(_ page: Int) -> NotchActivityState {
+            NotchActivityState.make(sessions: [s, other], quota: nil, maxHeight: 0, page: page)
+        }
+        let st = make(0)
         let p = try #require(st.prompt)
         #expect(p.canChoose && p.requestId == s.pending?.id.uuidString)
         #expect(p.choices.map(\.label) == ["Postgres", "SQLite", "DynamoDB"])
         #expect(p.choices.map(\.detail) == ["Relational", "", "Managed NoSQL"])
-        // A tall card: no session rows under it, and the others sit on the next page; the header counts everyone.
+        // No session rows under the card: the others sit on the next page, and the header counts everyone.
         #expect(st.rows.isEmpty && st.pages == 2 && st.more == 1 && st.needsYou == 2)
         #expect(st.encodedSize <= NotchActivityState.byteBudget)
-        let next = NotchActivityState.make(sessions: [s, other], quota: nil, page: 1)
+        let next = make(1)
         #expect(next.prompt == nil && next.rows.map(\.id) == ["s2"])
-        let back = NotchActivityState.make(sessions: [s, other], quota: nil, page: 2)  // pages wrap
+        let back = make(2)  // pages wrap
         #expect(back.prompt?.canChoose == true && back.rows.isEmpty)
+        // A taller screen has room for it under the card.
+        let tall = NotchActivityState.make(sessions: [s, other], quota: nil, maxHeight: 900)
+        #expect(tall.pages == 1 && tall.rows.map(\.id) == ["s2"] && tall.more == 0)
         // The island never turns away from the question by itself.
         #expect(!IslandGuard.canAutoTurn(state: st, promptChangedAt: .distantPast))
     }

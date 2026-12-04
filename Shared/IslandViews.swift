@@ -457,11 +457,12 @@ struct Ring: View {
 // MARK: - The featured request
 
 /// The most urgent request: who asks and what kind, the question with its choices or the command, and the answer
-/// buttons. Kept tight: the expanded island has a fixed maximum height and clips anything taller.
+/// buttons. Kept tight, so that sessions still fit under it.
 struct PromptPanel: View {
     let p: NotchActivityState.Prompt
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let parent = p.parent { GroupTitle(title: parent) }
             HStack(spacing: 6) {
                 Text(p.session).sfont(size: 14, weight: .semibold).foregroundStyle(.white).lineLimit(1)
                 Spacer(minLength: 6)
@@ -791,6 +792,7 @@ extension NotchActivityState.Row {
         } else {
             parts.append(status)
         }
+        if destructive { parts.append("destructive") }
         if let branch { parts.append("branch \(branch)") }
         if kind == .working || kind == .idle {
             if subagentTotal > 0 {
@@ -807,10 +809,110 @@ extension NotchActivityState.Row {
     }
 }
 
+// MARK: - Spawned sessions
+
+/// Which session the lines below were spawned from.
+struct GroupTitle: View {
+    let title: String
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").sfont(size: 9, weight: .bold)
+            Text("From \(title)").sfont(size: 11, weight: .semibold).lineLimit(1)
+        }
+        .foregroundStyle(Island.secondary).padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Spawned from \(title)")
+    }
+}
+
+/// A spawned session in two short lines, indented under the session that spawned it: its name, then what it is doing,
+/// with its timer, or the one action it offers.
+struct ChildRow: View {
+    let row: NotchActivityState.Row
+    var tree = false
+    @Environment(\.islandScale) private var k
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("└").sfont(size: 12, design: .monospaced).foregroundStyle(Island.tertiary).frame(width: 12 * k)
+                .accessibilityHidden(true)
+            HStack(spacing: 6) {
+                Button(intent: OpenSessionIntent(sessionId: row.id)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Circle().fill(row.kind.tint).frame(width: 6 * k, height: 6 * k)
+                            Text(row.name).sfont(size: 12.5, weight: .semibold).foregroundStyle(.white).lineLimit(1)
+                        }
+                        HStack(spacing: 4) {
+                            if row.destructive {
+                                Image(systemName: "exclamationmark.triangle.fill").sfont(size: 9, weight: .bold)
+                                Text("Destructive").sfont(size: 11, weight: .semibold).fixedSize()
+                            }
+                            Text(row.detail)
+                                .sfont(size: 11, design: row.kind == .approval ? .monospaced : .default)
+                                .foregroundStyle(row.kind.needsYou ? Color.white.opacity(0.85) : Island.secondary)
+                        }
+                        .foregroundStyle(Island.danger).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(row.spokenSummary)
+                .accessibilityHint("Opens the session")
+                trailing.buttonStyle(.plain).fixedSize()
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: Island.panelRadius, style: .continuous).fill(Island.surface))
+            .overlay {
+                if row.kind == .review {
+                    RoundedRectangle(cornerRadius: Island.panelRadius, style: .continuous)
+                        .strokeBorder(Island.review.opacity(0.5), lineWidth: 1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        HStack(spacing: 5) {
+            if tree, row.subagentTotal > 0 {
+                Button(intent: FocusSubagentsIntent(sessionId: row.id)) {
+                    Stat(value: "\(row.subagents > 0 ? row.subagents : row.subagentTotal)", label: "subagents", showLabel: false) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted").sfont(size: 9, weight: .bold)
+                    }
+                }
+                .accessibilityLabel("\(row.subagents > 0 ? "\(row.subagents) running" : "\(row.subagentTotal) done") subagents")
+            }
+            switch row.kind {
+            case .approval, .question:
+                if let r = row.requestId {
+                    Button(intent: ReviewIntent(sessionId: row.id, requestId: r)) {
+                        Pill(title: "Review", tint: .white, height: 24, stretch: false)
+                    }
+                    .accessibilityLabel("Review \(row.kind == .question ? "question" : "request") from \(row.name)")
+                } else {
+                    openPill
+                }
+            case .input, .failed: openPill
+            case .working:
+                if let since = row.since {
+                    Badge(tint: Island.running) { ElapsedTimer(since: since) }
+                }
+            case .review: Badge("Ready", tint: Island.review)
+            case .idle: EmptyView()
+            }
+        }
+    }
+
+    private var openPill: some View {
+        Button(intent: OpenSessionIntent(sessionId: row.id)) {
+            Pill(title: "Open", tint: .white, height: 24, stretch: false)
+        }
+        .accessibilityLabel("Open \(row.name)")
+    }
+}
+
 // MARK: - Subagent tree
 
 /// One session's subagents, in place of the session list: the main agent, then each subagent on a line with its type,
-/// state, current tool and elapsed time. A subagent waiting on you is orange. Fixed line count (the island clips).
+/// state, current tool and elapsed time. A subagent waiting on you is orange. The line count is capped to fit the screen.
 struct SubagentTree: View {
     let focus: NotchActivityState.Focus
     @Environment(\.islandScale) private var k
@@ -1184,13 +1286,22 @@ struct IslandBody: View {
         VStack(alignment: .leading, spacing: 10) {
             if stale { StaleNotice() }
             if let p = state.prompt { PromptPanel(p: p) }
-            // The question card has the island to itself: say what waits behind it (the pager below reaches it).
-            if let p = state.prompt, p.canChoose, state.more > 0 {
+            if let f = state.focus { SubagentTree(focus: f) }
+            ForEach(state.rows) { row in
+                if row.child {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let title = row.groupTitle { GroupTitle(title: title) }
+                        ChildRow(row: row, tree: state.subagentTree)
+                    }
+                } else {
+                    SessionRow(row: row, tree: state.subagentTree)
+                }
+            }
+            // A question card may leave no room for the other sessions: say how many wait behind it (the pager reaches them).
+            if let p = state.prompt, p.canChoose, state.more > 0, state.focus == nil {
                 Text("+\(state.more) more session\(state.more == 1 ? "" : "s"): use the arrows to see \(state.more == 1 ? "it" : "them")")
                     .sfont(size: 11, weight: .medium).foregroundStyle(Island.secondary).lineLimit(1).padding(.horizontal, 4)
             }
-            if let f = state.focus { SubagentTree(focus: f) }
-            ForEach(state.rows) { SessionRow(row: $0, tree: state.subagentTree) }
             Footer(state: state).padding(.top, 4)
         }
     }

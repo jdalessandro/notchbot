@@ -310,6 +310,7 @@ final class AppModel {
         for s in store.active {
             if let p = s.transcriptPath { await refreshTranscript(id: s.id, path: p) }
         }
+        store.setLineage(DesktopSessionLink.lineage())
         // Looking at a finished session in Claude Desktop counts as reviewing it.
         store.markViewed { DesktopSessionLink.lastFocused(forCLISession: $0) }
         reconcile()
@@ -381,6 +382,12 @@ final class AppModel {
         activityTrace("auto page \(islandPage + 1)/\(st.pages)")
     }
 
+    /// Half the height of the screen with the island (the one with a camera housing), else of the main screen.
+    private static var maxIslandHeight: Double {
+        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+        return screen.map { IslandLayout.maxHeight(screenHeight: Double($0.frame.height)) } ?? IslandLayout.defaultMaxHeight
+    }
+
     private func makeState(page: Int) -> NotchActivityState {
         var note: NotchActivityState.LimitsNote?
         if quotaRefreshing {
@@ -391,7 +398,7 @@ final class AppModel {
             note = .notApplicable
         }
         return NotchActivityState.make(
-            sessions: store.active, quota: quotaNow, maxRows: prefs.islandSize.maxRows, page: page,
+            sessions: store.active, quota: quotaNow, maxHeight: Self.maxIslandHeight, scale: prefs.islandSize.scale, page: page,
             featuredRequestId: reviewRequestId, confirmingRequestId: confirmation.armedRequest(),
             focus: prefs.showSubagents ? focusedSession : nil, limitsNote: note,
             hooksInstalled: hooksInstalled)
@@ -408,7 +415,6 @@ final class AppModel {
             confirmation.clear()
             state = makeState(page: islandPage)
         }
-        state.scale = prefs.islandSize.scale
         func key(_ s: AgentSession) -> String { "\(s.id)|\(s.status.rawValue)|\(s.pending?.id.uuidString ?? "")" }
         let waiting = store.active.filter { $0.status.needsAttention || $0.needsReview }
         let keys = Set(waiting.map(key))
@@ -421,7 +427,6 @@ final class AppModel {
         if alert != nil, state.page != 0 {
             islandPage = 0
             state = makeState(page: 0)
-            state.scale = prefs.islandSize.scale
         } else {
             islandPage = state.page  // keep it in range as sessions come and go
         }
@@ -788,6 +793,13 @@ final class AppModel {
         ] {
             store.setDemoUsage(id, ctxFraction: ctx, cost: cost, tokens: tok, branch: branch, lines: lines)
         }
+        // Spawned sessions: two under a running parent, two whose parent isn't running.
+        let ci = SessionLineage(group: "ci", title: "infra-tools", isRoot: false)
+        let release = SessionLineage(group: "release", title: "Plan the v2 release", isRoot: false)
+        store.setLineage([
+            "infra-tools": SessionLineage(group: "ci", title: "infra-tools", isRoot: true), "mobile-app": ci, "data-pipeline": ci,
+            "docs-site": release, "notes-cli": release,
+        ])
         // Subscription plan with live quota windows, as a Max user would see.
         billing = .subscription(plan: "Max 5x"); statusLineInstalled = true
         quota = QuotaState(windows: [

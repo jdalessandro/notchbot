@@ -4,6 +4,9 @@ import Testing
 @testable import NotchbotCore
 
 @Suite struct ActivityStateTests {
+    /// A screen budget that holds exactly three session cards at the default scale.
+    let threeCards = IslandLayout.chrome(scale: 1) + 3 * (IslandLayout.card(scale: 1, action: false) + IslandLayout.spacing)
+
     func store(_ build: (inout SessionStore) -> Void) -> SessionStore {
         var s = SessionStore()
         build(&s)
@@ -102,9 +105,9 @@ import Testing
             for i in 0..<6 { _ = st.apply(ev("UserPromptSubmit", sid: "s\(i)") { $0.prompt = "go" }) }
         }
         let quota = QuotaState(fiveHour: QuotaWindow(usedPercent: 82), sevenDay: QuotaWindow(usedPercent: 12))
-        let st = NotchActivityState.make(sessions: s.active, quota: quota)
-        #expect(st.rows.count == NotchActivityState.maxRows && st.more == 6 - NotchActivityState.maxRows)
-        #expect(st.pages == 2 && st.page == 0)  // 6 sessions, 3 per page
+        let st = NotchActivityState.make(sessions: s.active, quota: quota, maxHeight: threeCards)
+        #expect(st.rows.count == 3 && st.more == 3)
+        #expect(st.pages == 2 && st.page == 0)
         #expect(st.fiveHour == 0.82 && st.weekly == 0.12)
     }
 
@@ -112,15 +115,17 @@ import Testing
         let s = store { st in
             for i in 0..<5 { _ = st.apply(ev("UserPromptSubmit", sid: "s\(i)") { $0.prompt = "go" }) }
         }
-        let first = NotchActivityState.make(sessions: s.active, quota: nil)
-        let n = first.pages
-        #expect(n == (5 + NotchActivityState.maxRows - 1) / NotchActivityState.maxRows)
-        let pages = (0..<n).map { NotchActivityState.make(sessions: s.active, quota: nil, page: $0) }
+        func make(_ page: Int) -> NotchActivityState {
+            NotchActivityState.make(sessions: s.active, quota: nil, maxHeight: threeCards, page: page)
+        }
+        let n = make(0).pages
+        #expect(n == 2)
+        let pages = (0..<n).map(make)
         #expect(pages.map(\.page) == Array(0..<n))
         let ids = pages.flatMap { $0.rows.map(\.id) }
         #expect(ids.count == 5 && Set(ids).count == 5, "every session on exactly one page")
-        #expect(NotchActivityState.make(sessions: s.active, quota: nil, page: n).page == 0)
-        #expect(NotchActivityState.make(sessions: s.active, quota: nil, page: -1).page == n - 1)
+        #expect(make(n).page == 0)
+        #expect(make(-1).page == n - 1)
     }
 
     @Test func stateStaysWithinTheByteBudgetEvenWithHugeText() {
@@ -211,10 +216,11 @@ import Testing
     @Test func focusedTreeIsCappedAndStaysWithinTheByteBudget() {
         for asking in [false, true] {
             let s = sessionWithSubagents(40, asking: asking)
-            let st = NotchActivityState.make(sessions: s.active, quota: nil, focus: "tree")
+            let st = NotchActivityState.make(sessions: s.active, quota: nil, maxHeight: asking ? 400 : 900, focus: "tree")
             let f = try! #require(st.focus)
-            let cap = asking ? NotchActivityState.maxTreeLinesWithPrompt : NotchActivityState.maxTreeLines
-            #expect(f.lines.count == cap && f.lines.first?.name == "Main")
+            let cap = f.lines.count
+            #expect(cap >= 3 && cap <= IslandLayout.maxTreeLines && f.lines.first?.name == "Main")
+            #expect(asking ? cap < IslandLayout.maxTreeLines : cap == IslandLayout.maxTreeLines)
             #expect(f.more == 40 - (cap - 1) && f.total == 40 && f.running == 40)
             #expect(f.lines.allSatisfy { $0.name.count <= 16 && $0.detail.count <= 44 })
             #expect(st.rows.isEmpty, "the tree replaces the session rows")

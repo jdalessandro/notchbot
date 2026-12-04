@@ -24,14 +24,27 @@ you haven't reviewed. Green is Allow, red is Deny, failed or destructive.
 
 1. **Header**: total agents, how many need you, how many are working, and how many subagents run.
 2. **The most urgent request**, featured: a permission request (exact command, **Allow / Deny**), or a question (its
-   choices, tap to answer, **Skip**). Urgency order: needs permission, needs input, failed, working, done, ended.
-3. **Session cards** (up to three per page, two at the *Large* and *Larger* sizes): name, branch, status, elapsed time,
+   choices, tap to answer, **Skip**). Other sessions follow as far as there is room. Urgency order: needs permission, needs input, failed, working, done, ended.
+3. **Session cards**, as many per page as fit in about half the screen's height: name, branch, status, elapsed time,
    your prompt, current tool, context use, lines changed, tool calls, token count, and a subagent summary
    ("2 running · 1 done"). Tap a card's **Subagents** header to expand every subagent with what it is doing, its tool-call
    count and its last result. Other waiting sessions show **Review**, which moves their request to the main card; approvals are answered only there.
 4. **Footer**: plan limits with reset countdowns, a refresh button, the page indicator, and (if hooks are missing or
    outdated) an **Install hooks** / **Update hooks** button. The gear opens Settings; **⋯** has *Settings…*,
    *Mark all reviewed* and *Quit NotchBot*.
+
+**Height.** The island is only as tall as what it shows, with a minimum when nothing is running, and grows to about half
+the screen. Sessions that don't fit go to further pages.
+
+<p align="center">
+  <img src="screens/expanded-grouped.png" alt="Spawned sessions indented under the session that started them, and under a &quot;From …&quot; title when it isn't running" width="380">
+</p>
+
+**Spawned sessions.** In the Claude desktop app, sessions started from another session (task cards, parallel sessions,
+side questions) are bundled under it as compact indented lines: name, what each is doing, and its timer or **Open** /
+**Review**. If the session that started them isn't running, its title heads the group ("From …"), and a request card from
+a spawned session says where it came from. Sessions spawned by spawned sessions join the same group. NotchBot reads this
+from the desktop app's local session records; sessions started from the terminal are listed on their own.
 
 **Finished turns.** When a turn ends, the card shows Claude's result and stays *Ready to review* until you reply in that
 session, tap **Done**/**Mark reviewed**, or use **Mark all reviewed**. **Open** jumps to the app the session runs in.
@@ -50,7 +63,7 @@ apply immediately and persist.
 | Setting | Default | What it does |
 |---|---|---|
 | **Open NotchBot at login** | Off | Registers NotchBot as a login item so the island is there when you log in. If macOS asks for approval, **Open System Settings** jumps to *General ▸ Login Items*. Also changeable there. |
-| **Island size** | Default | Five steps: *Smaller*, *Small*, *Default*, *Large*, *Larger* (type and icons at 94%, 100%, 112%, 125%, 140%). *Large* and *Larger* show two session cards per page instead of three. |
+| **Island size** | Default | Five steps: *Smaller*, *Small*, *Default*, *Large*, *Larger* (type and icons at 94%, 100%, 112%, 125%, 140%). Bigger sizes fit fewer sessions per page. |
 | **Show a review badge on the logo** | On | A red count on the compact logo for results waiting for review. |
 | **Menu bar in fullscreen** | n/a | Shows whether macOS is set to never hide the menu bar, which keeps the island visible in fullscreen apps. **Open System Settings** jumps to the pane; NotchBot only reads this setting. |
 | **Raise the island when something needs you** | On | Also raises the island when a turn finishes with a result to review. Permission requests, questions, sessions waiting for input and failed turns always raise it. |
@@ -160,6 +173,8 @@ Still stuck? [Open an issue](https://github.com/jdalessandro/notchbot/issues) an
 
 - macOS 27.3+ only; the system owns the island (no hover, scrolling or text entry), and the activity can only be
   (re)started while the app is in the foreground.
+- Spawned sessions are bundled only for the Claude desktop app, from session records whose format Claude doesn't
+  document; if it changes, sessions are listed on their own.
 - The status line, if enabled, reports only while a terminal session answers.
 - Clicking a session activates its app but cannot focus a specific terminal tab.
 - Plan limits rely on an undocumented endpoint and may break if it changes.

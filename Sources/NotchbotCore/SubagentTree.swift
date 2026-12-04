@@ -49,10 +49,6 @@ extension NotchActivityState {
         public var total: Int
     }
 
-    /// Tree lines that fit under the header: the main agent and its subagents, and fewer under a request card.
-    public static let maxTreeLines = 4
-    public static let maxTreeLinesWithPrompt = 3
-
     static func focus(on s: AgentSession, maxLines: Int, now: Date = Date()) -> Focus {
         let waitingId = s.pending?.agentId
         let ranked = s.rankedSubagents

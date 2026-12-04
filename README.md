@@ -11,7 +11,7 @@ See every running agent at a glance, get told when something finishes or needs y
 switching windows, and keep an eye on your plan limits. All of it lives around the notch.
 
 <p align="center">
-  <img src="docs/screens/expanded-question.png" alt="Expanded island: Claude's question as a card with numbered choices to tap, a hint that other sessions wait behind it, the pager, and plan limits" width="380">
+  <img src="docs/screens/expanded-question.png" alt="Expanded island: Claude's question as a card with numbered choices to tap, another session under it, a count of the sessions on further pages, the pager, and plan limits" width="380">
 </p>
 
 > NotchBot is an unofficial, independent community project. It is not made by, affiliated with, or endorsed by
@@ -86,8 +86,9 @@ It opens by itself when something needs you (and on a finished result, if you li
   brings its request up. A destructive command (`rm -rf`, force-push, `sudo`, ...) keeps green **Allow** / red **Deny** but asks you to tap Allow twice (**Allow**, then **Confirm**).
 - **Questions.** When Claude asks you something, the card lists its choices (numbered, with Claude's descriptions) and
   a tap answers Claude, no switching windows. **Other…** jumps to the session to type your own answer, **Skip**
-  dismisses it. While a question card is up it has the island to itself: a line says how many sessions wait behind it,
-  and the arrows page to them and back. Questions with several parts or "choose any" are answered in Claude (**Answer in Claude**).
+  dismisses it. Other sessions show under the card as far as there is room, a line says how many more wait, and the
+  island doesn't page away from a question by itself. Questions with several parts or "choose any" are answered in Claude
+  (**Answer in Claude**).
 - **Every session at a glance.** Name, branch, elapsed time, the prompt that started the turn, the current tool,
   context usage, lines changed and token count. Click a session to jump to the app it runs in.
 - **A subagent tree.** Each session lists its subagents (what each is doing, tool-call counts, last result). A session
@@ -99,12 +100,19 @@ It opens by itself when something needs you (and on a finished result, if you li
   from 90%), the way Claude Desktop shows them. Flip to token totals (last 5 hours, today, 7 days) with the
   **Limits | Tokens** toggle. Pro and Max hide dollars (you're metered by quota); API billing shows cost.
 - **Notifications** with sound and system banners for approval needed, waiting for input, finished and failed.
-- **Pages.** More sessions than fit? A pager flips through them.
+- **Spawned sessions, bundled.** Sessions you start from another one in the Claude desktop app sit under it, so you can
+  tell at a glance which goal each belongs to.
+- **Fits what's running.** The island is only as tall as its content and grows to about half the screen. More sessions
+  than that? A pager flips through them.
 
 <p align="center">
   <img src="docs/screens/expanded-idle.png" alt="Expanded island with no sessions, showing plan limits" width="300">
   &nbsp;
-  <img src="docs/screens/expanded-larger.png" alt="Island size set to Larger: bigger text, two sessions per page" width="300">
+  <img src="docs/screens/expanded-larger.png" alt="Island size set to Larger: bigger text" width="300">
+</p>
+
+<p align="center">
+  <img src="docs/screens/expanded-grouped.png" alt="Spawned sessions indented under the session that started them, and under the title of one that isn't running" width="300">
 </p>
 
 ### Make it yours
@@ -123,7 +131,7 @@ Every option, its default and what it does is in the **[User guide](docs/GUIDE.m
 
 ## Privacy
 
-NotchBot runs on your Mac and reads local Claude Code data (hook events and session transcripts). Its one network
+NotchBot runs on your Mac and reads local Claude Code data (hook events, session transcripts and the Claude desktop app's session records). Its one network
 request is the same one Claude Code's `/usage` makes, to show your plan limits on Pro and Max (using
 Claude Code's own login from your keychain; nothing is sent on API billing). See the
 [User guide](docs/GUIDE.md#plan-limits) and [SECURITY.md](SECURITY.md).

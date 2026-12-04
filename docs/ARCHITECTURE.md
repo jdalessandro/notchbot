@@ -73,5 +73,12 @@ small `Codable` state under `NotchActivityState.byteBudget`, which ActivityKit e
 activity while the app is in the foreground, then pushes updates (with an alert when something new needs you) and a
 heartbeat so the island is not shown as stale. The views live in `Shared/IslandViews.swift`, compiled into both the
 widget extension and the app: the widget renders them in the island, and the app renders them offscreen for
-`--snapshot`. Buttons are App Intents (`Shared/Intents.swift`) that run in the app process and resolve the exact
+`--snapshot`.
+
+The widget can't report its size, so `IslandLayout` estimates each card's height and `NotchActivityState.make` fills a
+page up to half the screen (and the byte budget). The system draws Live Activity views at about 0.8 of their point size
+(measured on macOS 27.3), which the budget allows for. `--snapshot` fails if a page's real views draw taller than the
+default budget. Spawned sessions are grouped using `SessionLineage`, parsed from Claude Desktop's session records
+(`~/Library/Application Support/Claude/claude-code-sessions`), an undocumented format: anything unreadable just leaves a
+session ungrouped. Buttons are App Intents (`Shared/Intents.swift`) that run in the app process and resolve the exact
 pending request through `PermissionBroker`; a stale or repeated tap is ignored.

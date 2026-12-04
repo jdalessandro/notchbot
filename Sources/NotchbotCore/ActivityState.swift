@@ -60,6 +60,10 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
         public var fromSubagent: Bool
         /// The pending command is high-risk: flagged on the row, answered only on the featured card.
         public var destructive = false
+        /// A spawned session, drawn as a compact line under its parent.
+        public var child = false
+        /// The parent's title, drawn above this line when the parent has no card above it on this page.
+        public var groupTitle: String?
     }
 
     /// The most urgent request, shown as a card: a tool permission (Allow / Deny) or Claude asking a question.
@@ -84,6 +88,8 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
         public var canAnswer: Bool
         public var branch: String?
         public var destructive = false
+        /// The title of the session that spawned this one.
+        public var parent: String?
         /// A destructive request whose Allow was tapped once: the button now reads "Confirm" (see `AllowConfirmation`).
         public var confirming = false
         /// What "Allow for session" would cover ("npm install"); nil when the option isn't offered (never for a
@@ -153,9 +159,6 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
     /// Whether the waveform has bars to move.
     public var isAnimated: Bool { working + subagentsRunning > 0 || phase == .needsYou }
 
-    /// Session cards per page, and per page under a request card (which is tall).
-    public static let maxRows = 3
-    public static let maxRowsWithPrompt = 1
     public static let maxOptions = 4
     /// Hard ceiling for the encoded state; ActivityKit rejects larger payloads.
     public static let byteBudget = 3_500
@@ -209,7 +212,8 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
             options: opts.prefix(maxOptions).map { clip($0, 22) }, moreOptions: max(0, opts.count - maxOptions),
             multiSelect: q?.multiSelect ?? false, moreQuestions: max(0, (q?.total ?? 1) - 1),
             subagent: p.agentType.map { clip($0, 20) }, canAnswer: p.canAnswer, branch: s.displayBranch.map { clip($0, 22) },
-            destructive: p.destructive, confirming: p.destructive && p.id.uuidString == confirming,
+            destructive: p.destructive, parent: s.lineage.flatMap { $0.isRoot ? nil : clip($0.title, 32) },
+            confirming: p.destructive && p.id.uuidString == confirming,
             sessionScope: p.canAnswer && p.sessionRule != nil && !p.destructive ? p.sessionScope.map { clip($0, 28) } : nil,
             canChoose: p.canAnswer && q?.canAnswerInline == true,
             choices: p.canAnswer && q?.canAnswerInline == true
@@ -219,22 +223,105 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
     }
 
     /// Builds the activity state from the live sessions (already ordered most-urgent first by `SessionStore.active`).
+    /// A page holds as many sessions as fit in `maxHeight` points at `scale`, and in the byte budget.
     public static func make(
-        sessions: [AgentSession], quota: QuotaState?, maxRows: Int = NotchActivityState.maxRows, page: Int = 0,
-        featuredRequestId: String? = nil, confirmingRequestId: String? = nil, focus: String? = nil,
+        sessions: [AgentSession], quota: QuotaState?, maxHeight: Double = IslandLayout.defaultMaxHeight, scale: Double = 1,
+        page: Int = 0, featuredRequestId: String? = nil, confirmingRequestId: String? = nil, focus: String? = nil,
         limitsNote: LimitsNote? = nil, hooksInstalled: Bool = true
     ) -> NotchActivityState {
         var st = build(
-            sessions: sessions, quota: quota, maxRows: maxRows, page: page, featuredRequestId: featuredRequestId,
-            confirming: confirmingRequestId, focus: focus)
+            sessions: sessions, quota: quota, maxHeight: maxHeight, scale: scale, page: page,
+            featuredRequestId: featuredRequestId, confirming: confirmingRequestId, focus: focus)
+        st.scale = scale
         st.limitsNote = limitsNote
         st.hooksMissing = !hooksInstalled
+        st.trimToByteBudget()
         return st
     }
 
+    /// Pages are filled within the byte budget, but a request card and a subagent tree can overrun it between them (or a
+    /// card alone, in a script that encodes wide). The tree gives up lines first, then the choices their descriptions,
+    /// then the question its length.
+    private mutating func trimToByteBudget() {
+        while encodedSize > Self.byteBudget {
+            if let f = focus, f.lines.count > 2 {
+                focus?.lines.removeLast()
+                focus?.more += 1
+            } else if prompt?.choices.contains(where: { !$0.detail.isEmpty }) == true {
+                for i in prompt?.choices.indices ?? 0..<0 { prompt?.choices[i].detail = "" }
+            } else if let text = prompt?.text, text.count > 40 {
+                prompt?.text = Self.clip(text, text.count / 2)
+            } else {
+                return
+            }
+        }
+    }
+
+    private static func row(_ s: AgentSession) -> Row {
+        let k = kind(of: s)
+        return Row(
+            id: s.id, name: clip(s.displayTitle, 32), kind: k, detail: clip(detail(of: s, kind: k), 90),
+            since: k == .working ? s.workingSince : nil, subagents: s.runningSubagents, subagentTotal: s.subagents.count,
+            tokens: s.usage.work, context: s.contextFraction.map { ($0 * 100).rounded() / 100 },
+            requestId: s.pending?.canAnswer == true ? s.pending?.id.uuidString : nil,
+            branch: s.displayBranch.map { clip($0, 22) }, linesAdded: s.linesAdded, linesRemoved: s.linesRemoved,
+            tool: s.pending.map { clip($0.isQuestion ? "Question" : $0.toolName, 16) }, fromSubagent: s.pending?.agentId != nil,
+            destructive: s.pending?.destructive ?? false, child: s.lineage?.isRoot == false)
+    }
+
+    /// Puts each family of spawned sessions together, where its most urgent member would have been, parent first.
+    private static func grouped(_ sessions: [AgentSession]) -> [AgentSession] {
+        var placed: Set<String> = []
+        return sessions.flatMap { s -> [AgentSession] in
+            guard let group = s.lineage?.group else { return [s] }
+            guard placed.insert(group).inserted else { return [] }
+            let family = sessions.filter { $0.lineage?.group == group }
+            return family.filter { $0.lineage?.isRoot == true } + family.filter { $0.lineage?.isRoot != true }
+        }
+    }
+
+    /// Splits sessions into pages by estimated height and encoded size. A page of spawned sessions whose parent has no
+    /// card on it opens with the parent's title. Only the first page may be left empty (`firstMayBeEmpty`): any other
+    /// takes at least one session, so paging always advances.
+    private static func paginate(
+        _ sessions: [AgentSession], height: Double, bytes: Int, scale: Double, firstHeight: Double? = nil,
+        firstBytes: Int? = nil, firstMayBeEmpty: Bool = false
+    ) -> [[Row]] {
+        var pages: [[Row]] = []
+        var page: [Row] = []
+        var used = 0.0
+        var size = 0
+        var shownGroup: String?
+        func close() {
+            pages.append(page); page = []; used = 0; size = 0; shownGroup = nil
+        }
+        for s in sessions {
+            while true {
+                var r = row(s)
+                if r.child, shownGroup != s.lineage?.group { r.groupTitle = s.lineage.map { clip($0.title, 32) } }
+                let h =
+                    (r.child
+                        ? IslandLayout.childLine(scale: scale)
+                        : IslandLayout.card(scale: scale, action: [.approval, .question, .input, .failed].contains(r.kind)))
+                    + (r.groupTitle == nil ? 0 : IslandLayout.groupHeader(scale: scale)) + IslandLayout.spacing
+                let n = (try? JSONEncoder().encode(r).count) ?? bytes
+                let limit = pages.isEmpty ? (firstHeight ?? height) : height
+                let byteLimit = pages.isEmpty ? (firstBytes ?? bytes) : bytes
+                let fits = used + h <= limit && size + n <= byteLimit && page.count < IslandLayout.maxRows
+                if fits || (page.isEmpty && !(pages.isEmpty && firstMayBeEmpty)) {
+                    page.append(r); used += h; size += n; shownGroup = s.lineage?.group
+                    break
+                }
+                close()
+            }
+        }
+        if !page.isEmpty || pages.isEmpty { close() }
+        return pages
+    }
+
     private static func build(
-        sessions: [AgentSession], quota: QuotaState?, maxRows: Int, page: Int, featuredRequestId: String?,
-        confirming: String?, focus: String?
+        sessions: [AgentSession], quota: QuotaState?, maxHeight: Double, scale: Double, page: Int,
+        featuredRequestId: String?, confirming: String?, focus: String?
     ) -> NotchActivityState {
         let active = sessions.filter { $0.status != .ended }
         guard !active.isEmpty else {
@@ -252,33 +339,32 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
         let chosen = featuredRequestId.flatMap { id in active.first { $0.pending?.id.uuidString == id } }
         let featured = chosen ?? active.first { $0.pending?.canAnswer == true } ?? active.first { $0.pending != nil }
         let prompt = featured.flatMap { Self.prompt(for: $0, confirming: confirming) }
-        // A question with choices is tall: it takes the island, and the other sessions wait behind it (Skip, or answer).
-        let limit = prompt == nil ? maxRows : min(maxRows, maxRowsWithPrompt)
+        // A question with choices is tall: it takes the island, and the sessions that don't fit under it wait behind it
+        // (Skip, or answer). Under any other request every page keeps the card.
         let dedicated = prompt?.canChoose == true
-        let rest = active.filter { $0.id != featured?.id }
-        // Pages wrap around, so "next" on the last page returns to the first.
-        // Under a dedicated question card, page 0 is the card alone and the pages after it are the other sessions.
-        let pages = dedicated ? 1 + (rest.count + maxRows - 1) / maxRows : max(1, (rest.count + limit - 1) / limit)
-        let current = ((page % pages) + pages) % pages
-        let pageRest: ArraySlice<AgentSession> =
+        let rest = grouped(active.filter { $0.id != featured?.id })
+        let room = maxHeight - IslandLayout.chrome(scale: scale)
+        let cardHeight = prompt.map { IslandLayout.prompt($0, scale: scale) + IslandLayout.spacing } ?? 0
+        // What the rows may encode to: the budget less everything else in the state.
+        let promptBytes = prompt.flatMap { try? JSONEncoder().encode($0).count } ?? 0
+        let bare = Self.byteBudget - 600
+        let rowBytes = bare - promptBytes
+        let slices =
             dedicated
-            ? (current == 0 ? [] : rest.dropFirst((current - 1) * maxRows).prefix(maxRows))
-            : rest.dropFirst(current * limit).prefix(limit)
-        let rows = pageRest.map { s -> Row in
-            let k = kind(of: s)
-            return Row(
-                id: s.id, name: clip(s.displayTitle, 32), kind: k, detail: clip(detail(of: s, kind: k), 90),
-                since: k == .working ? s.workingSince : nil, subagents: s.runningSubagents, subagentTotal: s.subagents.count,
-                tokens: s.usage.work, context: s.contextFraction.map { ($0 * 100).rounded() / 100 },
-                requestId: s.pending?.canAnswer == true ? s.pending?.id.uuidString : nil,
-                branch: s.displayBranch.map { clip($0, 22) }, linesAdded: s.linesAdded, linesRemoved: s.linesRemoved,
-                tool: s.pending.map { clip($0.isQuestion ? "Question" : $0.toolName, 16) }, fromSubagent: s.pending?.agentId != nil,
-                destructive: s.pending?.destructive ?? false)
-        }
+            ? paginate(
+                rest, height: room, bytes: bare, scale: scale,
+                firstHeight: room - cardHeight - IslandLayout.moreHint(scale: scale), firstBytes: rowBytes,
+                firstMayBeEmpty: true)
+            : paginate(rest, height: room - cardHeight, bytes: rowBytes, scale: scale)
+        // Pages wrap around, so "next" on the last page returns to the first.
+        let pages = slices.count
+        let current = ((page % pages) + pages) % pages
+        let rows = slices[current]
         // A focused session's subagent tree replaces the session rows. A session that is gone or has no subagents
         // falls back to the list (the app then drops the focus).
         let focused = focus.flatMap { id in active.first { $0.id == id && !$0.subagents.isEmpty } }.map {
-            Self.focus(on: $0, maxLines: prompt == nil ? maxTreeLines : maxTreeLinesWithPrompt)
+            let lines = (room - cardHeight - IslandLayout.treeFrame(scale: scale)) / IslandLayout.treeLine(scale: scale)
+            return Self.focus(on: $0, maxLines: max(3, min(IslandLayout.maxTreeLines, Int(lines))))
         }
         let phase: Phase = !needs.isEmpty ? .needsYou : (!working.isEmpty ? .working : .done)
         let headline: String =
@@ -290,7 +376,7 @@ public struct NotchActivityState: Codable, Hashable, Sendable {
         return NotchActivityState(
             phase: phase, headline: headline, sessions: active.count, needsYou: needs.count, working: working.count,
             subagentsRunning: active.reduce(0) { $0 + $1.runningSubagents }, prompt: dedicated && current > 0 ? nil : prompt,
-            rows: focused == nil ? Array(rows) : [],
+            rows: focused == nil ? rows : [],
             more: max(0, rest.count - rows.count), fiveHour: quota?.fiveHour?.fraction, weekly: quota?.sevenDay?.fraction,
             pulse: 0, fiveHourReset: quota?.fiveHour?.resetsAt, weeklyReset: quota?.sevenDay?.resetsAt, page: current,
             pages: pages, reviews: active.filter(\.needsReview).count, focus: focused)

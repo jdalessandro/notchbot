@@ -67,7 +67,9 @@ import Testing
         }
         // `featuredRequestId` features one request; the rest stay as inline rows.
         let c = s.sessions["c"]!.pending!.id.uuidString
-        let pages = (0..<2).map { NotchActivityState.make(sessions: s.active, quota: nil, page: $0, featuredRequestId: c) }
+        let pages = (0..<2).map {
+            NotchActivityState.make(sessions: s.active, quota: nil, maxHeight: 0, page: $0, featuredRequestId: c)
+        }
         #expect(pages[0].prompt?.sessionId == "c")
         let byId = Dictionary(uniqueKeysWithValues: pages.flatMap(\.rows).map { ($0.id, $0) })
         #expect(byId["a"]?.destructive == true && byId["a"]?.requestId != nil)
@@ -98,7 +100,7 @@ import Testing
                 $0.toolName = "Bash"; $0.toolInput = .object(["command": .string("ls")])
             })
         let now = Date()
-        var st = NotchActivityState.make(sessions: s.active, quota: nil, maxRows: 1)
+        var st = NotchActivityState.make(sessions: s.active, quota: nil)
         st.pages = 3
         // The featured prompt is the answerable one; rows are plain, so only the settle window matters.
         #expect(!IslandGuard.canAutoTurn(state: st, promptChangedAt: now, now: now.addingTimeInterval(1.0)))
