@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-03
 
 ### Added
 - **Spawned sessions are bundled under the session that started them** (Claude desktop app), as compact lines beneath its
